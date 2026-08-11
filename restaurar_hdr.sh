@@ -1,72 +1,132 @@
 #!/usr/bin/env bash
-# Deshace el parche de EDID para HDR y devuelve el sistema a su estado previo.
-# Autonomo: no necesita install_hdr_edid.py.
 #
-#   sudo bash restaurar_hdr.sh          # muestra que haria
-#   sudo bash restaurar_hdr.sh --apply  # restaura de verdad
+# Deshace el parche de EDID para HDR y devuelve el sistema a su estado previo.
+# Autonomo: no necesita install_hdr_edid.py ni ningun otro archivo del repo.
+#
+# Usa las copias de seguridad con marca de tiempo si existen. Si no, elimina
+# las dos lineas insertadas con sed, lo que deja los archivos identicos al
+# original.
 
 set -euo pipefail
 
-FW=/lib/firmware/edid/edp-hdr.bin
-MK=/etc/mkinitcpio.conf
-LI=/etc/default/limine
-APPLY=${1:-}
+readonly VERSION="1.0.0"
+readonly FW=/lib/firmware/edid/edp-hdr.bin
+readonly MK=/etc/mkinitcpio.conf
+readonly LI=/etc/default/limine
 
-[ "$(id -u)" -eq 0 ] || { echo "Ejecutalo con sudo."; exit 1; }
+usage() {
+  cat <<EOF
+Restaura el sistema tras aplicar el parche de EDID para HDR.
 
-newest_backup() { ls -t "$1".bak-* 2>/dev/null | head -1; }
+Uso:
+  sudo bash ${0##*/}            muestra que haria, sin tocar nada
+  sudo bash ${0##*/} --apply    restaura
+  sudo bash ${0##*/} --help     esta ayuda
+  sudo bash ${0##*/} --version
 
-echo "=== estado actual ==="
-[ -e "$FW" ] && echo "  firmware presente: $FW" || echo "  firmware ausente (ya limpio)"
-grep -n 'edp-hdr' "$MK" 2>/dev/null || echo "  $MK: sin rastro del parche"
-grep -n 'drm.edid_firmware' "$LI" 2>/dev/null || echo "  $LI: sin rastro del parche"
+Deshace:
+  - elimina $FW
+  - vacia la entrada del firmware en FILES=() de $MK
+  - elimina la linea drm.edid_firmware de $LI
+  - regenera initramfs y entradas de arranque
+EOF
+}
 
-MK_BAK=$(newest_backup "$MK" || true)
-LI_BAK=$(newest_backup "$LI" || true)
-echo
-echo "=== backups encontrados ==="
-echo "  ${MK_BAK:-(ninguno para $MK)}"
-echo "  ${LI_BAK:-(ninguno para $LI)}"
+# Devuelve la copia de seguridad mas reciente de $1, o cadena vacia.
+newest_backup() {
+  local base="$1" newest="" candidate
+  for candidate in "$base".bak-*; do
+    [ -e "$candidate" ] || continue
+    if [ -z "$newest" ] || [ "$candidate" -nt "$newest" ]; then
+      newest="$candidate"
+    fi
+  done
+  printf '%s' "$newest"
+}
 
-if [ "$APPLY" != "--apply" ]; then
-  echo
-  echo "(simulacion: no se toco nada). Para restaurar:"
-  echo "  sudo bash $0 --apply"
-  exit 0
-fi
+regenerate() {
+  if command -v limine-mkinitcpio >/dev/null 2>&1; then
+    limine-mkinitcpio
+  else
+    mkinitcpio -P
+  fi
+  if command -v limine-update >/dev/null 2>&1; then
+    limine-update
+  fi
+}
 
-echo
-echo "=== restaurando ==="
+main() {
+  local action="${1:-}"
 
-# 1) Configuracion: preferir el backup; si no hay, quitar las lineas a mano.
-if [ -n "$MK_BAK" ]; then
-  cp -v "$MK_BAK" "$MK"
-else
-  sed -i 's#^\(FILES=(\)[^)]*\()\)#\1\2#' "$MK"
-  echo "  $MK: FILES=() vaciado (sin backup disponible)"
-fi
+  case "$action" in
+    --help | -h)
+      usage
+      return 0
+      ;;
+    --version)
+      printf '%s\n' "$VERSION"
+      return 0
+      ;;
+    --apply | "") ;;
+    *)
+      printf 'Opcion desconocida: %s\n\n' "$action" >&2
+      usage >&2
+      return 2
+      ;;
+  esac
 
-if [ -n "$LI_BAK" ]; then
-  cp -v "$LI_BAK" "$LI"
-else
-  sed -i '/drm\.edid_firmware/d' "$LI"
-  echo "  $LI: linea drm.edid_firmware eliminada (sin backup disponible)"
-fi
+  if [ "$(id -u)" -ne 0 ]; then
+    printf 'Ejecutalo con sudo.\n' >&2
+    return 1
+  fi
 
-# 2) Firmware
-rm -fv "$FW"
+  printf '=== estado actual ===\n'
+  if [ -e "$FW" ]; then
+    printf '  firmware presente: %s\n' "$FW"
+  else
+    printf '  firmware ausente (ya limpio)\n'
+  fi
+  grep -n 'edp-hdr' "$MK" || printf '  %s: sin rastro del parche\n' "$MK"
+  grep -n 'drm.edid_firmware' "$LI" || printf '  %s: sin rastro del parche\n' "$LI"
 
-# 3) Regenerar initramfs y entradas de arranque
-echo
-echo "=== regenerando ==="
-if command -v limine-mkinitcpio >/dev/null 2>&1; then
-  limine-mkinitcpio
-else
-  mkinitcpio -P
-fi
-command -v limine-update >/dev/null 2>&1 && limine-update
+  local mk_bak li_bak
+  mk_bak="$(newest_backup "$MK")"
+  li_bak="$(newest_backup "$LI")"
 
-echo
-echo "Restaurado. Comprueba que no quede rastro:"
-echo "  grep -n 'edp-hdr\|edid_firmware' $MK $LI ; ls -l $FW"
-echo "Luego reinicia."
+  printf '\n=== copias de seguridad encontradas ===\n'
+  printf '  %s\n' "${mk_bak:-(ninguna para $MK)}"
+  printf '  %s\n' "${li_bak:-(ninguna para $LI)}"
+
+  if [ "$action" != "--apply" ]; then
+    printf '\n(simulacion: no se toco nada)\n'
+    printf 'Para restaurar:  sudo bash %s --apply\n' "${0##*/}"
+    return 0
+  fi
+
+  printf '\n=== restaurando ===\n'
+
+  if [ -n "$mk_bak" ]; then
+    cp -v -- "$mk_bak" "$MK"
+  else
+    sed -i 's#^\(FILES=(\)[^)]*\()\)#\1\2#' "$MK"
+    printf '  %s: FILES=() vaciado (sin copia de seguridad disponible)\n' "$MK"
+  fi
+
+  if [ -n "$li_bak" ]; then
+    cp -v -- "$li_bak" "$LI"
+  else
+    sed -i '/drm\.edid_firmware/d' "$LI"
+    printf '  %s: linea drm.edid_firmware eliminada (sin copia)\n' "$LI"
+  fi
+
+  rm -fv -- "$FW"
+
+  printf '\n=== regenerando ===\n'
+  regenerate
+
+  printf '\nRestaurado. Comprueba que no quede rastro:\n'
+  printf "  grep -n 'edp-hdr\\|edid_firmware' %s %s ; ls -l %s\n" "$MK" "$LI" "$FW"
+  printf 'Luego reinicia.\n'
+}
+
+main "$@"

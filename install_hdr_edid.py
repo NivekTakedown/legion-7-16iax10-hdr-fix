@@ -106,7 +106,9 @@ def make_patched_edid(edid):
             sys.exit("El EDID ya tiene un bloque CTA-861: este parche no aplica.")
     payload = find_cta_payload(edid)
     if payload is None:
-        sys.exit("No se encontro el CTA-861 DisplayID Data Block (tag 0x81) en el EDID.")
+        sys.exit(
+            "No se encontro el CTA-861 DisplayID Data Block (tag 0x81) en el EDID."
+        )
     patched = bytearray(edid)
     patched[126] = edid[126] + 1
     patched[127] = checksum(patched[:128])
@@ -192,7 +194,10 @@ def main():
     args = ap.parse_args()
 
     if os.geteuid() != 0:
-        sys.exit("Hay que ejecutarlo con sudo (escribe en /lib/firmware y regenera el arranque).")
+        sys.exit(
+            "Hay que ejecutarlo con sudo "
+            "(escribe en /lib/firmware y regenera el arranque)."
+        )
 
     mk_text = open(MKINITCPIO_CONF).read()
     li_text = open(LIMINE_CONF).read()
@@ -257,7 +262,10 @@ def main():
                              capture_output=True, text=True)
         if "HDR Static Metadata Data Block" not in res.stdout:
             os.remove(FW_ABS)
-            sys.exit("El EDID generado no valida (sin bloque HDR). Abortado, nada cambiado.")
+            sys.exit(
+                "El EDID generado no valida (sin bloque HDR). "
+                "Abortado, nada cambiado."
+            )
         print("  verificado con edid-decode: bloque HDR presente")
 
     if mk_ch:

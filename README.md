@@ -123,7 +123,23 @@ docs/INVESTIGACION.md      cómo se llegó al diagnóstico, con la evidencia
 docs/edid-original.txt     edid-decode del panel sin parchear
 docs/edid-parcheado.txt    edid-decode con el bloque CTA-861 inyectado
 docs/*.bin                 los EDID en crudo
+CONTRIBUTING.md            cómo reportar un panel nuevo, principios del código
+CHANGELOG.md               registro de versiones
 ```
+
+## Garantías de los scripts
+
+Ambos modifican la configuración de arranque, así que están construidos sobre
+cinco reglas, verificadas antes de cada versión:
+
+1. **Simulación por defecto** — sin `--apply` no se toca nada.
+2. **Validar antes de mutar** — el EDID se comprueba con `edid-decode` antes de
+   editar ningún archivo; si no valida, se borra y se aborta sin cambios.
+3. **Copia de seguridad fechada** de todo lo que se edita.
+4. **Idempotencia** — ejecutarlos dos veces no duplica nada.
+5. **Reversión byte a byte** — restaurar deja los archivos idénticos al original.
+
+`--help` y `--version` funcionan en todos ellos sin privilegios.
 
 ## Licencia
 

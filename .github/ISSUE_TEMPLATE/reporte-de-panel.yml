@@ -1,0 +1,46 @@
+name: Reporte de panel
+description: Confirma si el arreglo funciona (o no) en tu portátil
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar. Lo importante es saber si tu panel declara el HDR
+        dentro de un bloque DisplayID 2.0, que es el caso que este repo resuelve.
+  - type: input
+    id: portatil
+    attributes:
+      label: Portátil
+      description: "Salida de: cat /sys/class/dmi/id/product_name /sys/class/dmi/id/product_version"
+      placeholder: "83KY / Legion 7 16IAX10"
+    validations:
+      required: true
+  - type: dropdown
+    id: resultado
+    attributes:
+      label: Resultado
+      options:
+        - Funcionó
+        - No funcionó
+        - Aún no lo he aplicado, solo reporto el hardware
+    validations:
+      required: true
+  - type: textarea
+    id: edid
+    attributes:
+      label: EDID decodificado
+      description: "sudo cat /sys/class/drm/card*-eDP-*/edid | edid-decode"
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: kscreen
+    attributes:
+      label: Estado según KDE
+      description: "kscreen-doctor -o | grep -A2 eDP"
+      render: text
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Distribución, compositor y bootloader
+      placeholder: "CachyOS, KDE Plasma 6.7.4 Wayland, kernel 7.1.6, Limine"
