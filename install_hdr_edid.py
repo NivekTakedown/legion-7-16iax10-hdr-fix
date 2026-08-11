@@ -41,6 +41,7 @@ EDID_HEADER = b"\x00\xff\xff\xff\xff\xff\xff\x00"
 # EDID
 # --------------------------------------------------------------------------
 
+
 def checksum(block):
     return (256 - (sum(block[:127]) % 256)) % 256
 
@@ -55,7 +56,7 @@ def displayid_datablocks(block):
         if tag == 0x00:
             break
         length = block[off + 2]
-        payload = block[off + 3:off + 3 + length]
+        payload = block[off + 3 : off + 3 + length]
         if len(payload) != length:
             break
         blocks.append((tag, block[off + 1], payload))
@@ -65,7 +66,7 @@ def displayid_datablocks(block):
 
 def find_cta_payload(edid):
     for i in range(edid[126]):
-        block = edid[128 * (i + 1):128 * (i + 2)]
+        block = edid[128 * (i + 1) : 128 * (i + 2)]
         if len(block) != 128:
             continue
         for tag, _rev, payload in displayid_datablocks(block):
@@ -77,10 +78,10 @@ def find_cta_payload(edid):
 def build_cta_block(payload):
     block = bytearray(128)
     block[0] = TAG_CTA_EXT
-    block[1] = 0x03                 # revision 3
-    block[2] = 4 + len(payload)     # offset del primer DTD (no hay DTDs)
-    block[3] = 0x00                 # sin DTDs nativos, sin audio, sin YCbCr
-    block[4:4 + len(payload)] = payload
+    block[1] = 0x03  # revision 3
+    block[2] = 4 + len(payload)  # offset del primer DTD (no hay DTDs)
+    block[3] = 0x00  # sin DTDs nativos, sin audio, sin YCbCr
+    block[4 : 4 + len(payload)] = payload
     block[127] = checksum(block)
     return bytes(block)
 
@@ -120,6 +121,7 @@ def make_patched_edid(edid):
 # Edicion de configuracion
 # --------------------------------------------------------------------------
 
+
 def patch_mkinitcpio(text):
     """Anade el firmware al array FILES=(). Idempotente."""
     if FW_ABS in text:
@@ -130,7 +132,7 @@ def patch_mkinitcpio(text):
         sys.exit(f"No se encontro una linea FILES=(...) en {MKINITCPIO_CONF}")
     inner = m.group(1).strip()
     new_inner = f"{inner} {FW_ABS}".strip() if inner else FW_ABS
-    return text[:m.start()] + f"FILES=({new_inner})" + text[m.end():], True
+    return text[: m.start()] + f"FILES=({new_inner})" + text[m.end() :], True
 
 
 def patch_limine(text, conn):
@@ -155,6 +157,16 @@ def unpatch(text, needle):
             changed = True
         out.append(line)
     return "".join(out), changed
+
+
+def read_text(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write_text(path, text):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
 
 
 def backup(path):
@@ -187,6 +199,7 @@ def regenerate():
 
 # --------------------------------------------------------------------------
 
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="aplicar los cambios")
@@ -199,8 +212,8 @@ def main():
             "(escribe en /lib/firmware y regenera el arranque)."
         )
 
-    mk_text = open(MKINITCPIO_CONF).read()
-    li_text = open(LIMINE_CONF).read()
+    mk_text = read_text(MKINITCPIO_CONF)
+    li_text = read_text(LIMINE_CONF)
 
     # ---------------- revert ----------------
     if args.revert:
@@ -210,9 +223,9 @@ def main():
             print("No hay nada que revertir.")
             return
         print(f"backup: {backup(MKINITCPIO_CONF)}")
-        open(MKINITCPIO_CONF, "w").write(mk_new)
+        write_text(MKINITCPIO_CONF, mk_new)
         print(f"backup: {backup(LIMINE_CONF)}")
-        open(LIMINE_CONF, "w").write(li_new)
+        write_text(LIMINE_CONF, li_new)
         if os.path.exists(FW_ABS):
             os.remove(FW_ABS)
             print(f"eliminado: {FW_ABS}")
@@ -229,8 +242,10 @@ def main():
 
     patched, payload = make_patched_edid(edid)
     print(f"Datos HDR extraidos del bloque DisplayID: {payload.hex(' ')}")
-    print(f"EDID resultante: {len(edid)} -> {len(patched)} bytes "
-          f"({edid[126]} -> {patched[126]} extensiones)")
+    print(
+        f"EDID resultante: {len(edid)} -> {len(patched)} bytes "
+        f"({edid[126]} -> {patched[126]} extensiones)"
+    )
 
     mk_new, mk_ch = patch_mkinitcpio(mk_text)
     li_new, li_ch = patch_limine(li_text, conn)
@@ -258,22 +273,20 @@ def main():
     print(f"  escrito {FW_ABS}")
 
     if shutil.which("edid-decode"):
-        res = subprocess.run(["edid-decode", FW_ABS],
-                             capture_output=True, text=True)
+        res = subprocess.run(["edid-decode", FW_ABS], capture_output=True, text=True)
         if "HDR Static Metadata Data Block" not in res.stdout:
             os.remove(FW_ABS)
             sys.exit(
-                "El EDID generado no valida (sin bloque HDR). "
-                "Abortado, nada cambiado."
+                "El EDID generado no valida (sin bloque HDR). Abortado, nada cambiado."
             )
         print("  verificado con edid-decode: bloque HDR presente")
 
     if mk_ch:
         print(f"  backup: {backup(MKINITCPIO_CONF)}")
-        open(MKINITCPIO_CONF, "w").write(mk_new)
+        write_text(MKINITCPIO_CONF, mk_new)
     if li_ch:
         print(f"  backup: {backup(LIMINE_CONF)}")
-        open(LIMINE_CONF, "w").write(li_new)
+        write_text(LIMINE_CONF, li_new)
 
     print("\n--- regenerando initramfs y arranque ---")
     regenerate()

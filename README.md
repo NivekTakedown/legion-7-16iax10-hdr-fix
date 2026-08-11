@@ -123,6 +123,7 @@ docs/INVESTIGACION.md      cómo se llegó al diagnóstico, con la evidencia
 docs/edid-original.txt     edid-decode del panel sin parchear
 docs/edid-parcheado.txt    edid-decode con el bloque CTA-861 inyectado
 docs/*.bin                 los EDID en crudo
+tests/                     pruebas de la lógica pura (sin dependencias)
 CONTRIBUTING.md            cómo reportar un panel nuevo, principios del código
 CHANGELOG.md               registro de versiones
 ```
@@ -140,6 +141,12 @@ cinco reglas, verificadas antes de cada versión:
 5. **Reversión byte a byte** — restaurar deja los archivos idénticos al original.
 
 `--help` y `--version` funcionan en todos ellos sin privilegios.
+
+Las cinco reglas están cubiertas por pruebas que no tocan el sistema:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## Licencia
 

@@ -14,3 +14,6 @@ versionado según [SemVer](https://semver.org/lang/es/).
 - Operaciones idempotentes: ejecutar dos veces no duplica cambios.
 - Ruta de reversión completa.
 - `docs/INVESTIGACION.md` con el diagnóstico y las hipótesis descartadas.
+- Pruebas unitarias sin dependencias, con el EDID de referencia como
+  contrato: cualquier cambio que altere un byte de la salida falla.
+- CI con shellcheck, shfmt, ruff y las pruebas.

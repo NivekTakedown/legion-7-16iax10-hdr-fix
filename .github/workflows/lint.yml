@@ -33,3 +33,5 @@ jobs:
           pip install ruff
           ruff check .
           ruff format --diff .
+      - name: pruebas
+        run: python -m unittest discover -s tests -v

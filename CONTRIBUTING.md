@@ -38,17 +38,18 @@ mantener estas garantías:
 
 ## Probar sin arriesgar el arranque
 
-La lógica de parcheo del EDID es pura y se puede ejercitar sin permisos:
+Toda la lógica de parcheo es pura: no toca el sistema y se ejercita sin
+privilegios. Las pruebas no necesitan dependencias.
 
 ```bash
-python3 -c "
-import importlib.util
-s = importlib.util.spec_from_file_location('m', 'install_hdr_edid.py')
-m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
-edid = bytearray(open('docs/edid-original.bin','rb').read())
-patched, payload = m.make_patched_edid(edid)
-print(payload.hex(' '), len(edid), '->', len(patched))
-"
+python3 -m unittest discover -s tests -v
 ```
 
-Debe imprimir `e3 05 80 00 e6 06 05 01 8f 6a 02 384 -> 512`.
+Cubren el checksum del EDID, la extracción del payload desde el bloque
+DisplayID, la construcción del bloque CTA-861, la idempotencia del parcheo de
+configuración y el round-trip de la reversión. La prueba más importante es
+`test_reproduce_exactamente_el_edid_instalado`: compara la salida contra el EDID
+de referencia en `docs/`, así que cualquier refactor que altere un solo byte
+falla de inmediato.
+
+Si cambias la lógica del EDID, añade la prueba correspondiente antes.
